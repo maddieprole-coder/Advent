@@ -301,9 +301,10 @@
     clone.querySelector('#lbImg').removeAttribute('src');
     clone.querySelector('#toast').textContent = '';
     const embedded = 'const EMBEDDED_PHOTOS = ' + JSON.stringify(photos) + ';';
+    // Hide the toolbar (fill, preview, shuffle, clear, save) in the shared copy.
     const html = '<!DOCTYPE html>\n' + clone.outerHTML.replace(
       'const EMBEDDED_PHOTOS = null;', () => embedded
-    );
+    ).replace('</style>', () => '  .toolbar { display: none !important; }\n</style>');
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const a = document.createElement('a');
     a.href = url;
