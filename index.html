@@ -109,12 +109,18 @@
     max-width: 92vw; max-height: 76vh; border-radius: 12px;
     box-shadow: 0 0 40px rgba(224,176,74,0.5), 0 10px 30px rgba(0,0,0,0.6);
   }
-  #lightbox { perspective: 900px; }
-  #lightbox img.reveal { animation: spinIn 2.6s cubic-bezier(0.15, 0.7, 0.2, 1) both; }
-  @keyframes spinIn {
-    0%   { opacity: 0; transform: rotateY(0deg) scale(0.1); }
-    12%  { opacity: 1; }
-    100% { opacity: 1; transform: rotateY(1800deg) scale(1); }
+  /* The photo swoops in on a sleigh-like arc, banks through the air and settles in the centre. */
+  #lightbox img.reveal {
+    animation: sleighFly 3.6s cubic-bezier(0.45, 0.05, 0.25, 1) both;
+    will-change: transform, opacity;
+  }
+  @keyframes sleighFly {
+    0%   { opacity: 0; transform: translate(-70vw, 45vh) rotate(-38deg) scale(0.25); filter: blur(6px) brightness(0.6); }
+    18%  { opacity: 1; transform: translate(-42vw, 22vh) rotate(-24deg) scale(0.42); filter: blur(2px) brightness(0.85); }
+    42%  { transform: translate(18vw, -22vh) rotate(16deg) scale(0.78); filter: blur(0) brightness(1); }
+    66%  { transform: translate(-8vw, 6vh) rotate(-7deg) scale(0.96); filter: brightness(1.05); }
+    84%  { transform: translate(2vw, -2vh) rotate(2deg) scale(1.02); }
+    100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); filter: brightness(1); }
   }
   #lightbox .label {
     font-family: system-ui, sans-serif; color: var(--gold); font-size: 18px; letter-spacing: 2px;
@@ -210,7 +216,7 @@
     for (let n = 1; n <= 24; n++) {
       const tile = document.createElement('div');
       const locked = !isUnlocked(n);
-      tile.className = 'tile' + (opened.has(n) ? ' open' : '') + (locked ? ' locked' : '') + (n === currentDay() ? ' today' : '');
+      tile.className = 'tile' + (isOpen(n) ? ' open' : '') + (locked ? ' locked' : '') + (n === currentDay() ? ' today' : '');
 
       const photo = document.createElement('div');
       photo.className = 'photo';
@@ -249,6 +255,11 @@
     return document.getElementById('preview').checked || n <= currentDay();
   }
 
+  // A door stays open once its day has passed, or once it has been tapped today.
+  function isOpen(n) {
+    return opened.has(n) || n < currentDay();
+  }
+
   function sparkle(tile) {
     for (let i = 0; i < 22; i++) {
       const s = document.createElement('span');
@@ -273,7 +284,7 @@
       return;
     }
     if (lightboxDay !== null) return;
-    if (opened.has(n)) {
+    if (isOpen(n)) {
       showLightbox(n);
       return;
     }
