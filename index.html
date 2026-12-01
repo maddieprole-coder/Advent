@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advent Calendar</title>
+<style>
+  :root {
+    --bg: #1d2b24;
+    --card: #f7f1e3;
+    --red: #b3262e;
+    --green: #1f6f4a;
+    --gold: #e0b04a;
+    --ink: #2b2b2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(circle at top, #2e4a3c, var(--bg));
+    color: var(--card);
+    min-height: 100vh;
+    padding: 24px 16px 40px;
+  }
+  header { text-align: center; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); color: var(--gold); letter-spacing: 1px; }
+  .sub { opacity: 0.85; margin-top: 6px; font-size: 15px; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center;
+    margin: 16px 0 24px; font-family: system-ui, sans-serif; font-size: 14px;
+  }
+  .btn {
+    background: var(--gold); color: var(--ink); border: 0; border-radius: 8px;
+    padding: 9px 14px; font-weight: 600; cursor: pointer; font-family: system-ui, sans-serif; font-size: 14px;
+  }
+  .btn.ghost { background: transparent; color: var(--card); border: 1px solid rgba(247,241,227,0.4); }
+  .btn:hover { filter: brightness(1.07); }
+  .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 14px; max-width: 900px; margin: 0 auto;
+  }
+  .door {
+    position: relative; aspect-ratio: 3 / 4; border-radius: 10px; background: var(--red);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.35); cursor: pointer; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--gold); user-select: none; transition: transform 0.15s;
+    background-size: cover; background-position: center;
+  }
+  .door:nth-child(even) { background-color: var(--green); }
+  .door:hover { transform: translateY(-2px); }
+  .door .num {
+    font-size: 34px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    padding: 0 10px; border-radius: 6px;
+  }
+  .door.has-photo .num { background: rgba(0,0,0,0.45); }
+  .door .hint {
+    font-family: system-ui, sans-serif; font-size: 11px; opacity: 0.9; margin-top: 4px;
+    padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.35); text-align: center; color: #fff;
+  }
+  .door.locked::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.18); pointer-events: none; }
+  .door.opened .num { background: rgba(0,0,0,0.55); }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(120px);
+    background: var(--card); color: var(--ink); padding: 10px 16px; border-radius: 8px;
+    font-family: system-ui, sans-serif; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    transition: transform 0.3s; max-width: 90vw; text-align: center; z-index: 10;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  #lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 20; padding: 16px;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img { max-width: 92vw; max-height: 78vh; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+  #lightbox .label { font-family: system-ui, sans-serif; color: var(--gold); font-size: 16px; }
+  #lightbox .row { display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Advent Calendar</h1>
+  <div class="sub" id="subtitle"></div>
+</header>
+
+<div class="toolbar">
+  <label class="btn ghost" style="cursor:pointer">
+    Fill all 24 at once
+    <input type="file" id="bulk" accept="image/*" multiple hidden>
+  </label>
+  <label class="check"><input type="checkbox" id="preview"> Preview all doors</label>
+  <button class="btn ghost" id="shuffle">Shuffle photos</button>
+  <button class="btn ghost" id="clear">Clear all photos</button>
+  <button class="btn" id="saveFile">Save as shareable file</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div id="lightbox">
+  <div class="label" id="lbLabel"></div>
+  <img id="lbImg" alt="">
+  <div class="row">
+    <button class="btn" id="lbClose">Close</button>
+    <button class="btn ghost" id="lbRemove">Remove photo</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  const KEY = 'advent-photos-v1';
+  const YEAR = new Date().getFullYear();
+  // Replaced automatically when you use "Save as shareable file".
+  const EMBEDDED_PHOTOS = null;
+  let photos = EMBEDDED_PHOTOS || loadPhotos();
+  let lightboxDay = null;
+
+  document.getElementById('subtitle').textContent =
+    'Upload a photo for each day. Each door opens on its date in December ' + YEAR + '.';
+
+  function loadPhotos() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
+    catch (e) { return {}; }
+  }
+
+  function savePhotos() {
+    if (EMBEDDED_PHOTOS) return true; // photos live in this file, not browser storage
+    try {
+      localStorage.setItem(KEY, JSON.stringify(photos));
+      return true;
+    } catch (e) {
+      showToast('Browser storage is full. Try removing some photos.');
+      return false;
+    }
+  }
+
+  // Largest December day that is currently open (0 before December, 24 after it).
+  function currentDay() {
+    const now = new Date();
+    if (now.getMonth() < 11) return 0;
+    return Math.min(now.getDate(), 24);
+  }
+
+  function isUnlocked(n) {
+    return document.getElementById('preview').checked || n <= currentDay();
+  }
+
+  // Shrink the image so many photos fit in browser storage.
+  // Reads the file as a data URL first, which Safari decodes more reliably than blob URLs.
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const max = 720;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = () => reject(new Error('Not an image'));
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function render() {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    for (let n = 1; n <= 24; n++) {
+      const open = isUnlocked(n);
+      const hasPhoto = !!photos[n];
+      const door = document.createElement('div');
+      door.className = 'door' + (open ? '' : ' locked') + (hasPhoto ? ' has-photo' : '');
+
+      if (hasPhoto && open) {
+        door.classList.add('opened');
+        door.style.backgroundImage = `url("${photos[n]}")`;
+      }
+
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = n;
+      door.appendChild(num);
+
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.textContent = !hasPhoto ? 'No photo' : (open ? '' : 'Opens Dec ' + n);
+      if (hint.textContent) door.appendChild(hint);
+
+      door.addEventListener('click', () => openDoor(n));
+      grid.appendChild(door);
+    }
+  }
+
+  function openDoor(n) {
+    if (!isUnlocked(n)) {
+      showToast('Door ' + n + ' opens on December ' + n + '.');
+      return;
+    }
+    if (!photos[n]) {
+      showToast('Add a photo to door ' + n + ' first.');
+      return;
+    }
+    lightboxDay = n;
+    document.getElementById('lbLabel').textContent = 'December ' + n;
+    document.getElementById('lbImg').src = photos[n];
+    document.getElementById('lightbox').classList.add('show');
+  }
+
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('show');
+    lightboxDay = null;
+  }
+
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+  document.getElementById('lightbox').addEventListener('click', e => {
+    if (e.target.id === 'lightbox') closeLightbox();
+  });
+  document.getElementById('lbRemove').addEventListener('click', () => {
+    if (lightboxDay === null) return;
+    if (!confirm('Remove the photo for December ' + lightboxDay + '?')) return;
+    delete photos[lightboxDay];
+    savePhotos();
+    closeLightbox();
+    render();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+  document.getElementById('preview').addEventListener('change', render);
+
+  document.getElementById('clear').addEventListener('click', () => {
+    if (!confirm('Delete all 24 photos from this browser?')) return;
+    photos = {};
+    savePhotos();
+    render();
+  });
+
+  // Randomly move the existing photos between the doors that already have one.
+  document.getElementById('shuffle').addEventListener('click', () => {
+    const days = Object.keys(photos).map(Number);
+    if (days.length < 2) {
+      showToast('Add at least two photos to shuffle.');
+      return;
+    }
+    if (!confirm('Shuffle the photos between doors? This changes which photo is behind each door.')) return;
+    const pics = days.map(d => photos[d]);
+    for (let i = pics.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pics[i], pics[j]] = [pics[j], pics[i]];
+    }
+    photos = {};
+    days.forEach((d, i) => { photos[d] = pics[i]; });
+    savePhotos();
+    render();
+    showToast('Photos shuffled.');
+  });
+
+  document.getElementById('bulk').addEventListener('change', async e => {
+    const files = Array.from(e.target.files);
+    const chosen = files.slice(0, 24);
+    const failed = [];
+    photos = {};
+    showToast('Adding ' + chosen.length + ' photo(s)...');
+    let day = 1;
+    for (const file of chosen) {
+      try {
+        photos[day] = await compressImage(file);
+        day++;
+      } catch (err) {
+        failed.push(file.name || 'unnamed file');
+      }
+    }
+    e.target.value = '';
+    const saved = savePhotos();
+    render();
+    const added = day - 1;
+    let msg = added + ' photo(s) added, starting at door 1.';
+    if (files.length > 24) msg += ' Only the first 24 were used.';
+    if (failed.length) msg += ' Could not read: ' + failed.slice(0, 3).join(', ') + (failed.length > 3 ? '...' : '') + '.';
+    if (!saved) msg += ' Browser storage is full, so use "Save as shareable file" to keep them.';
+    showToast(msg);
+  });
+
+  // Download a copy of this page with all current photos built in.
+  document.getElementById('saveFile').addEventListener('click', () => {
+    const clone = document.documentElement.cloneNode(true);
+    clone.querySelector('#grid').innerHTML = '';
+    clone.querySelector('#lbImg').removeAttribute('src');
+    clone.querySelector('#toast').textContent = '';
+    const embedded = 'const EMBEDDED_PHOTOS = ' + JSON.stringify(photos) + ';';
+    const html = '<!DOCTYPE html>\n' + clone.outerHTML.replace(
+      'const EMBEDDED_PHOTOS = null;', () => embedded
+    );
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'advent-calendar.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Downloaded advent-calendar.html with your photos.');
+  });
+
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  render();
+</script>
+</body>
+</html>
